@@ -1,0 +1,8 @@
+product_id,sku,product_name,category,unit_cost_pkr,retail_price_pkr
+201,PK-APP-01,Unstitched Lawn 3-Piece Suit,Apparel,2100.0,4490.0
+202,PK-APP-02,Men's Vintage Utility Jacket,Apparel,2800.0,5890.0
+203,PK-ELC-01,ANC Wireless Earbuds Pro,Electronics,3200.0,6499.0
+204,PK-ELC-02,"20,000mAh Fast Power Bank",Electronics,2400.0,4950.0
+205,PK-FRG-01,Oud & Amber Extrait 100ml,Fragrances,1650.0,3850.0
+206,PK-FIT-01,Whey Isolate Protein 2lbs,Health & Fitness,6800.0,10500.0
+207,PK-ACC-01,Full-Grain Leather Wallet,Accessories,950.0,2250.0
