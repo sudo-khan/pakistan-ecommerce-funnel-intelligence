@@ -1,8 +1,10 @@
-import pandas as pd
-import numpy as np
 from datetime import datetime, timedelta
+from pathlib import Path
+import numpy as np
+import pandas as pd
 
 np.random.seed(92)
+Path("data").mkdir(parents=True, exist_ok=True)
 
 # --- 1. Dimension: Acquisition Channels & CAC (in PKR) ---
 channels = [
@@ -10,7 +12,7 @@ channels = [
     {"channel_id": 2, "channel_name": "TikTok Shop & Creator Ads", "avg_cac_pkr": 620.00},
     {"channel_id": 3, "channel_name": "Google Search & Shopping", "avg_cac_pkr": 1150.00},
     {"channel_id": 4, "channel_name": "WhatsApp Broadcast & Organic", "avg_cac_pkr": 180.00},
-    {"channel_id": 5, "channel_name": "Daraz / Affiliate Referral", "avg_cac_pkr": 490.00}
+    {"channel_id": 5, "channel_name": "Daraz / Affiliate Referral", "avg_cac_pkr": 490.00},
 ]
 df_channels = pd.DataFrame(channels)
 df_channels.to_csv("data/dim_channels.csv", index=False)
@@ -23,7 +25,7 @@ products = [
     {"product_id": 204, "sku": "PK-ELC-02", "product_name": "20,000mAh Fast Power Bank", "category": "Electronics", "unit_cost_pkr": 2400.00, "retail_price_pkr": 4950.00},
     {"product_id": 205, "sku": "PK-FRG-01", "product_name": "Oud & Amber Extrait 100ml", "category": "Fragrances", "unit_cost_pkr": 1650.00, "retail_price_pkr": 3850.00},
     {"product_id": 206, "sku": "PK-FIT-01", "product_name": "Whey Isolate Protein 2lbs", "category": "Health & Fitness", "unit_cost_pkr": 6800.00, "retail_price_pkr": 10500.00},
-    {"product_id": 207, "sku": "PK-ACC-01", "product_name": "Full-Grain Leather Wallet", "category": "Accessories", "unit_cost_pkr": 950.00, "retail_price_pkr": 2250.00}
+    {"product_id": 207, "sku": "PK-ACC-01", "product_name": "Full-Grain Leather Wallet", "category": "Accessories", "unit_cost_pkr": 950.00, "retail_price_pkr": 2250.00},
 ]
 df_products = pd.DataFrame(products)
 df_products.to_csv("data/dim_products.csv", index=False)
@@ -35,14 +37,16 @@ city_weights = [0.30, 0.32, 0.14, 0.08, 0.06, 0.06, 0.04]
 
 customers = []
 for cid in range(10001, 10001 + num_customers):
-    ch = df_channels.sample(1).iloc[0]
+    ch = channels[int(np.random.randint(0, len(channels)))]
+    acq_dt = datetime(2025, 1, 1) + timedelta(days=int(np.random.randint(0, 330)))
     customers.append({
         "customer_id": cid,
-        "city": np.random.choice(cities, p=city_weights),
+        "city": str(np.random.choice(cities, p=city_weights)),
         "acquisition_channel_id": ch["channel_id"],
-        "acquisition_date": (datetime(2025, 1, 1) + timedelta(days=int(np.random.randint(0, 330)))).strftime("%Y-%m-%d")
+        "acquisition_date": acq_dt.strftime("%Y-%m-%d"),
+        "_acq_dt": acq_dt,
     })
-df_customers = pd.DataFrame(customers)
+df_customers = pd.DataFrame([{k: v for k, v in c.items() if k != "_acq_dt"} for c in customers])
 df_customers.to_csv("data/dim_customers.csv", index=False)
 
 # --- 4. Fact: E-Commerce Sessions & Conversion Funnel (60,000 Sessions) ---
@@ -53,43 +57,46 @@ payment_weights = [0.68, 0.12, 0.10, 0.07, 0.03]
 sessions = []
 order_items = []
 order_counter = 500001
+num_products = len(products)
 
 for sess_id in range(1, num_sessions + 1):
-    cust = df_customers.sample(1).iloc[0]
-    acq_dt = datetime.strptime(cust["acquisition_date"], "%Y-%m-%d")
-    sess_dt = acq_dt + timedelta(days=int(np.random.randint(0, 120)), minutes=int(np.random.randint(0, 1440)))
-    
-    viewed_product = np.random.choice([1, 0], p=[0.78, 0.22])
-    added_to_cart = np.random.choice([1, 0], p=[0.42, 0.58]) if viewed_product else 0
-    reached_checkout = np.random.choice([1, 0], p=[0.62, 0.38]) if added_to_cart else 0
-    
-    pay_method = np.random.choice(payment_methods, p=payment_weights) if reached_checkout else ""
-    
+    cust = customers[int(np.random.randint(0, num_customers))]
+    sess_dt = cust["_acq_dt"] + timedelta(
+        days=int(np.random.randint(0, 120)), minutes=int(np.random.randint(0, 1440))
+    )
+
+    viewed_product = 1 if np.random.rand() < 0.78 else 0
+    added_to_cart = 1 if (viewed_product and np.random.rand() < 0.42) else 0
+    reached_checkout = 1 if (added_to_cart and np.random.rand() < 0.62) else 0
+
+    pay_method = str(np.random.choice(payment_methods, p=payment_weights)) if reached_checkout else ""
+
     if reached_checkout:
         conv_prob = 0.72 if pay_method == "COD" else 0.84
-        completed_order = np.random.choice([1, 0], p=[conv_prob, 1 - conv_prob])
+        completed_order = 1 if np.random.rand() < conv_prob else 0
     else:
         completed_order = 0
 
     order_id = None
     delivery_status = ""
-    
+
     if completed_order:
         order_id = order_counter
         order_counter += 1
-        
+
         rto_prob = 0.18 if pay_method == "COD" else 0.03
-        delivery_status = np.random.choice(["Returned_RTO", "Delivered"], p=[rto_prob, 1 - rto_prob])
-        
-        basket_size = np.random.choice([1, 2, 3], p=[0.65, 0.27, 0.08])
-        chosen_products = df_products.sample(basket_size, replace=False)
-        
-        for _, prod in chosen_products.iterrows():
-            qty = np.random.choice([1, 2], p=[0.88, 0.12])
+        delivery_status = "Returned_RTO" if np.random.rand() < rto_prob else "Delivered"
+
+        basket_size = int(np.random.choice([1, 2, 3], p=[0.65, 0.27, 0.08]))
+        chosen_indices = np.random.choice(num_products, size=basket_size, replace=False)
+
+        for idx in chosen_indices:
+            prod = products[int(idx)]
+            qty = 1 if np.random.rand() < 0.88 else 2
             gross_pkr = round(prod["retail_price_pkr"] * qty, 2)
             cogs_pkr = round(prod["unit_cost_pkr"] * qty, 2)
             shipping_fee_pkr = 250.00 if gross_pkr < 5000 else 0.00
-            
+
             order_items.append({
                 "order_item_id": len(order_items) + 1,
                 "order_id": order_id,
@@ -100,7 +107,9 @@ for sess_id in range(1, num_sessions + 1):
                 "gross_revenue_pkr": gross_pkr,
                 "cogs_pkr": cogs_pkr,
                 "shipping_fee_pkr": shipping_fee_pkr,
-                "net_margin_pkr": round((gross_pkr - cogs_pkr - 320.0) if delivery_status == "Delivered" else (-380.0), 2)
+                "net_margin_pkr": round(
+                    (gross_pkr - cogs_pkr - 320.0) if delivery_status == "Delivered" else (-380.0), 2
+                ),
             })
 
     sessions.append({
@@ -114,7 +123,7 @@ for sess_id in range(1, num_sessions + 1):
         "completed_order": completed_order,
         "order_id": order_id if order_id else "",
         "payment_method": pay_method,
-        "delivery_status": delivery_status
+        "delivery_status": delivery_status,
     })
 
 df_sessions = pd.DataFrame(sessions)
